@@ -17,7 +17,8 @@ import (
 const userAgent = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36"
 
 type webhookPayload struct {
-	Embeds []embed `json:"embeds"`
+	Content string  `json:"content,omitempty"`
+	Embeds  []embed `json:"embeds,omitempty"`
 }
 
 type embed struct {
@@ -45,10 +46,13 @@ type embedFooter struct {
 }
 
 const (
-	colorEpic   = 0x0078f2
-	colorSteam  = 0x1b2838
-	colorTwitch = 0x9146ff
-	maxEmbeds   = 10 // Discord max embeds per message
+	colorEpic      = 0x0078f2
+	colorSteam     = 0x1b2838
+	colorTwitch    = 0x9146ff
+	colorPrime     = 0x232f3e
+	colorValorant  = 0xff4655
+	colorMinecraft = 0x62a93b
+	maxEmbeds      = 10 // Discord max embeds per message
 )
 
 // EmojiFor returns the emoji for a provider, using custom emoji if configured.
@@ -121,76 +125,141 @@ func stripWebhookToken(rawURL string) string {
 func sendBatch(webhookURL string, games []common.Game, customEmojis map[string]string, redirectBase string) error {
 	var embs []embed
 	for _, game := range games {
-		color := colorEpic
-		switch game.Provider {
-		case "steam":
-			color = colorSteam
-		case "twitch":
-			color = colorTwitch
-		}
-
-		customEmoji := customEmojis[game.Provider]
-
-		e := embed{
-			Title:       game.Title,
-			Description: truncate(game.Description, 350),
-			Color:       color,
-			URL:         game.URL,
-			Fields: []embedField{
-				{Name: "Publisher", Value: game.Publisher, Inline: true},
-				{Name: "Original Price", Value: game.OriginalPrice, Inline: true},
-				{Name: "Provider", Value: EmojiFor(game.Provider, customEmoji) + " " + strings.Title(game.Provider), Inline: true},
-			},
-			Footer: &embedFooter{Text: "Free Games"},
-		}
-
-		// Add "Open in App" link via redirect service
-		if redirectBase != "" {
-			redirectURL := buildRedirectURL(redirectBase, game)
-			if redirectURL != "" {
-				e.Fields = append(e.Fields, embedField{Name: "Open in App", Value: "[Open in App](" + redirectURL + ")", Inline: true})
-			}
-		}
-
-		if !game.StartDate.IsZero() {
-			e.Fields = append(e.Fields, embedField{Name: "Start Date", Value: game.StartDate.Format("Jan 2, 2006"), Inline: true})
-		}
-		if !game.EndDate.IsZero() {
-			e.Fields = append(e.Fields, embedField{Name: "End Date", Value: game.EndDate.Format("Jan 2, 2006"), Inline: true})
-		}
-
-		if game.ImageURL != "" {
-			e.Image = &embedImage{URL: game.ImageURL}
-		}
-
-		embs = append(embs, e)
+		embs = append(embs, buildEmbed(game, customEmojis, redirectBase))
 	}
+	status, err := postWebhook(webhookURL, webhookPayload{Embeds: embs})
+	if err == nil {
+		return nil
+	}
+	if status == http.StatusBadRequest || status == http.StatusRequestEntityTooLarge {
+		fallbackStatus, fallbackErr := postWebhook(webhookURL, webhookPayload{Content: textualFallback(games)})
+		if fallbackErr == nil {
+			return nil
+		}
+		return fmt.Errorf("embed rejected (%d); text fallback failed (%d): %w", status, fallbackStatus, fallbackErr)
+	}
+	return err
+}
 
-	payload := webhookPayload{Embeds: embs}
+func buildEmbed(game common.Game, customEmojis map[string]string, redirectBase string) embed {
+	e := embed{Title: game.Title, Description: truncate(game.Description, 350), Color: providerColor(game.Provider), URL: game.URL, Footer: &embedFooter{Text: "Free Games"}}
+	e.Fields = append(e.Fields, embedField{Name: "Provider", Value: EmojiFor(game.Provider, customEmojis[game.Provider]) + " " + providerName(game.Provider), Inline: true})
+	if game.Code != "" {
+		e.Fields = append(e.Fields, embedField{Name: "Redemption code", Value: "**`" + game.Code + "`**"})
+	}
+	if game.Platform != "" {
+		e.Fields = append(e.Fields, embedField{Name: "Platform", Value: game.Platform, Inline: true})
+	}
+	if game.Membership {
+		e.Fields = append(e.Fields, embedField{Name: "Access", Value: "Prime membership required", Inline: true})
+	}
+	if game.Instructions != "" {
+		e.Fields = append(e.Fields, embedField{Name: "How to claim", Value: truncate(game.Instructions, 900)})
+	}
+	if game.SourceURL != "" {
+		links := strings.Fields(game.SourceURL)
+		values := make([]string, 0, len(links))
+		for i, link := range links {
+			values = append(values, fmt.Sprintf("[Source %d](%s)", i+1, link))
+		}
+		e.Fields = append(e.Fields, embedField{Name: "Source", Value: strings.Join(values, " · ")})
+	}
+	if game.Publisher != "" {
+		e.Fields = append(e.Fields, embedField{Name: "Publisher", Value: game.Publisher, Inline: true})
+	}
+	if game.OriginalPrice != "" {
+		e.Fields = append(e.Fields, embedField{Name: "Original price", Value: game.OriginalPrice, Inline: true})
+	}
+	if redirectBase != "" {
+		if link := buildRedirectURL(redirectBase, game); link != "" {
+			e.Fields = append(e.Fields, embedField{Name: "Open in App", Value: "[Open in App](" + link + ")", Inline: true})
+		}
+	}
+	if !game.StartDate.IsZero() {
+		e.Fields = append(e.Fields, embedField{Name: "Start date", Value: game.StartDate.Format("Jan 2, 2006"), Inline: true})
+	}
+	if !game.EndDate.IsZero() {
+		e.Fields = append(e.Fields, embedField{Name: "End date", Value: game.EndDate.Format("Jan 2, 2006"), Inline: true})
+	}
+	if game.ImageURL != "" {
+		e.Image = &embedImage{URL: game.ImageURL}
+	}
+	return e
+}
+
+func providerColor(provider string) int {
+	switch provider {
+	case "steam":
+		return colorSteam
+	case "twitch", "twitch-drops":
+		return colorTwitch
+	case "prime-gaming":
+		return colorPrime
+	case "valorant-codes":
+		return colorValorant
+	case "minecraft-capes":
+		return colorMinecraft
+	default:
+		return colorEpic
+	}
+}
+
+func providerName(provider string) string {
+	switch provider {
+	case "prime-gaming":
+		return "Prime Gaming"
+	case "valorant-codes":
+		return "VALORANT"
+	case "minecraft-capes":
+		return "Minecraft Capes"
+	case "twitch-drops":
+		return "Twitch Drops"
+	default:
+		return strings.Title(provider)
+	}
+}
+
+func textualFallback(games []common.Game) string {
+	lines := make([]string, 0, len(games))
+	for _, game := range games {
+		line := "• **" + game.Title + "**"
+		if game.Code != "" {
+			line += "\nCode: `" + game.Code + "`"
+		}
+		if game.Instructions != "" {
+			line += "\nHow to claim: " + game.Instructions
+		}
+		if game.URL != "" {
+			line += "\nClaim: " + game.URL
+		}
+		if game.SourceURL != "" {
+			line += "\nSource: " + strings.Fields(game.SourceURL)[0]
+		}
+		lines = append(lines, line)
+	}
+	return truncate(strings.Join(lines, "\n\n"), 1900)
+}
+
+func postWebhook(webhookURL string, payload webhookPayload) (int, error) {
 	body, err := json.Marshal(payload)
 	if err != nil {
-		return fmt.Errorf("failed to marshal payload: %w", err)
+		return 0, fmt.Errorf("failed to marshal payload: %w", err)
 	}
-
 	req, err := http.NewRequest("POST", webhookURL, bytes.NewBuffer(body))
 	if err != nil {
-		return fmt.Errorf("failed to create request: %w", err)
+		return 0, fmt.Errorf("failed to create request: %w", err)
 	}
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("User-Agent", userAgent)
-
-	client := &http.Client{Timeout: 15 * time.Second}
-	resp, err := client.Do(req)
+	resp, err := (&http.Client{Timeout: 15 * time.Second}).Do(req)
 	if err != nil {
-		return fmt.Errorf("request failed: %w", err)
+		return 0, fmt.Errorf("request failed: %w", err)
 	}
 	defer resp.Body.Close()
-
 	if resp.StatusCode != 200 && resp.StatusCode != 204 {
-		return fmt.Errorf("webhook returned status %d", resp.StatusCode)
+		return resp.StatusCode, fmt.Errorf("webhook returned status %d", resp.StatusCode)
 	}
-
-	return nil
+	return resp.StatusCode, nil
 }
 
 // buildRedirectURL constructs an HTTPS redirect URL for a game's desktop app.
