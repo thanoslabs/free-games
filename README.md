@@ -18,12 +18,19 @@ go run .
 # Run once (all enabled scrapers, no cron)
 go run . --once
 
+# Seed the persistent store with current offers without sending notifications
+go run . --seed-notifications
+
 # Custom schedule (every day at 9am — applies to all providers if not overridden)
 go run . --schedule "0 0 9 * * *"
 
 # Enable Steam scraper
 go run . --steam
 ```
+
+Reward providers are enabled with `ENABLE_PRIME_GAMING`, `ENABLE_VALORANT_CODES`,
+and `ENABLE_MINECRAFT_CAPES`. They discover their default public sources without
+credentials; the matching `*_FEED_URL` setting is an optional override.
 
 ## Environment Variables
 
@@ -99,6 +106,21 @@ Example: `TWITCH_DROPS_PLATFORMS=steam,gog,epic`
 
 Without `TWITCH_ITAD_KEY`, all drops are included since platform info isn't available from the Twitch API alone. To enable filtering, get a free API key from [isthereanydeal.com](https://isthereanydeal.com) and set `TWITCH_ITAD_KEY`.
 
+## Reward discovery
+
+- **Prime Gaming** reads the public LootScraper Amazon Games RSS feed. Epic is
+  the default notification platform; set `PRIME_GAMING_PLATFORMS=all` to receive
+  offers for every listed platform. This feed is community maintained.
+- **VALORANT codes** reads the active code sections from Beebom and Dexerto.
+  Codes are deduplicated permanently by code; redemption and expiry are not
+  checked.
+- **Minecraft capes** combines Minecraft Wiki, Mojang announcements, and active
+  Twitch Drops campaigns. Only capes explicitly identified as free and usable
+  in Java Edition are retained. Acquisition methods are consolidated by cape.
+- Set `ENABLE_REDDIT_DISCOVERY=true` to include community-reported Minecraft
+  promotions and VALORANT codes. Reddit items are labeled as community reports
+  and deduplicated against other sources by cape name or code.
+
 ## Docker
 
 ```bash
@@ -113,6 +135,18 @@ docker compose down
 ```
 
 The notification store (`.free-games-store.json`) is persisted in a named volume and survives restarts.
+
+## Beta rollout
+
+The beta Compose file uses the fixed `ghcr.io/thanoslabs/free-games:v0.0.8-beta.1`
+image tag, enables the new reward providers, and keeps its notification store in
+a separate volume. After that image has been published, seed the beta store
+before starting the service so existing offers are not sent as new alerts:
+
+```bash
+docker compose -f docker-compose.beta.yml run --rm free-games-beta --seed-notifications
+docker compose -f docker-compose.beta.yml up -d
+```
 
 ## Scheduling
 

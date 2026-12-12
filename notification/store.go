@@ -68,15 +68,18 @@ func key(provider, title string) string {
 
 func gameKey(g common.Game) string {
 	if g.DedupeID != "" {
-		return strings.ToLower(strings.TrimSpace(g.Provider)) + "|" + strings.ToLower(strings.TrimSpace(g.DedupeID))
+		return "item|" + strings.ToLower(strings.TrimSpace(g.DedupeID))
 	}
-	return key(g.Provider, g.Title)
+	return "title|" + strings.ToLower(strings.Join(strings.Fields(g.Title), " "))
 }
 
 // HasSent returns true if this game was already notified.
 func (s *NotificationStore) HasSent(provider, title string) bool {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
+	if _, ok := s.entries["title|"+strings.ToLower(strings.Join(strings.Fields(title), " "))]; ok {
+		return true
+	}
 	_, ok := s.entries[key(provider, title)]
 	return ok
 }
@@ -106,6 +109,10 @@ func (s *NotificationStore) FilterNew(games []common.Game) ([]common.Game, error
 // after its first appearance means missing every later one.
 func (s *NotificationStore) isNew(g common.Game, now time.Time) bool {
 	prev, ok := s.entries[gameKey(g)]
+	if !ok && g.DedupeID == "" {
+		// Read entries written by earlier versions, whose keys included provider.
+		prev, ok = s.entries[key(g.Provider, g.Title)]
+	}
 	if !ok {
 		return true
 	}
