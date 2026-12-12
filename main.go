@@ -36,12 +36,13 @@ func main() {
 	steamLocale := flag.String("steam-locale", envOr("STEAM_LOCALE", "en"), "Steam store language")
 	cronSchedule := flag.String("schedule", envOr("CHECK_SCHEDULE", ""), "Legacy cron schedule (used if no per-provider schedule set)")
 	runOnce := flag.Bool("once", false, "Run all enabled scrapers once and exit (no cron)")
+	seedExisting := flag.Bool("seed-notifications", false, "Record current offers without sending notifications, then exit")
 	storePath := flag.String("store", envOr("NOTIFICATION_STORE_PATH", ".free-games-store.json"), "Path to notification deduplication store")
 	serveAddr := flag.String("addr", envOr("ADDR", "0.0.0.0:8080"), "HTTP server address")
 	flag.Parse()
 
 	webhookList := parseWebhooks(*discordWebhooks)
-	if len(webhookList) == 0 {
+	if len(webhookList) == 0 && !*seedExisting {
 		log.Fatal("DISCORD_WEBHOOK_URL is required")
 	}
 
@@ -122,6 +123,15 @@ func main() {
 		steamLocale:     *steamLocale,
 		twitchEnabled:   twitchEnabled,
 		itadKey:         itadKey,
+	}
+	if *seedExisting {
+		if notifStore == nil {
+			log.Fatal("notification store is unavailable; cannot seed")
+		}
+		if err := seedNotifications(notifStore, cfg); err != nil {
+			log.Fatal(err)
+		}
+		return
 	}
 
 	// GET /games — all providers or filtered by ?provider=epic|steam|twitch_drops
@@ -273,6 +283,32 @@ func main() {
 
 	c.Start()
 	<-make(chan struct{})
+}
+
+func seedNotifications(store *notification.NotificationStore, cfg providerConfig) error {
+	providers := []string{"epic"}
+	for _, p := range rewardProviders() {
+		providers = append(providers, p.name)
+	}
+	if cfg.enableSteam {
+		providers = append(providers, "steam")
+	}
+	if len(cfg.twitchEnabled) > 0 {
+		providers = append(providers, "twitch-drops")
+	}
+	var current []common.Game
+	for _, provider := range providers {
+		games, err := fetchProviderGames(provider, cfg)
+		if err != nil {
+			return fmt.Errorf("cannot seed %s: %w", provider, err)
+		}
+		current = append(current, games...)
+	}
+	if err := store.Record(current); err != nil {
+		return fmt.Errorf("cannot persist initial notification seed: %w", err)
+	}
+	log.Printf("Seeded notification store with %d current offers; no messages were sent", len(current))
+	return nil
 }
 
 // providerConfig holds the per-provider settings resolved from flags and env.
@@ -430,7 +466,7 @@ func rewardGames(rewards []common.Reward) []common.Game {
 		if r.SourceURL != "" {
 			desc += "\nSource: " + r.SourceURL
 		}
-		g := common.Game{Title: r.Title, Description: desc, URL: r.ClaimURL, ImageURL: r.ImageURL, Provider: r.Provider, StartDate: r.StartDate, EndDate: r.EndDate, DedupeID: r.ID, Code: r.Code, Instructions: r.Requirements, SourceURL: r.SourceURL, Platform: r.Platform, Membership: r.RequiresMembership}
+		g := common.Game{Title: r.Title, Description: desc, URL: r.ClaimURL, ImageURL: r.ImageURL, Provider: r.Provider, StartDate: r.StartDate, EndDate: r.EndDate, Code: r.Code, Instructions: r.Requirements, SourceURL: r.SourceURL, Platform: r.Platform, Membership: r.RequiresMembership}
 		if r.Code != "" {
 			g.DedupeID = r.Code
 			g.DedupeForever = true
