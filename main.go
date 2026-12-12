@@ -269,7 +269,7 @@ func fetchProviderGames(provider string, cfg providerConfig) ([]common.Game, err
 		}
 	case "twitch-drops":
 		if len(cfg.twitchEnabled) > 0 {
-			return twitch.NewClient(cfg.twitchEnabled, cfg.itadKey, true).FetchDrops()
+			return twitch.NewClient(cfg.twitchEnabled, cfg.itadKey, envOrBool("TWITCH_DROPS_MINECRAFT_ONLY", false)).WithGameFilters(os.Getenv("TWITCH_DROPS_GAMES"), os.Getenv("TWITCH_DROPS_EXCLUDE_GAMES")).FetchDrops()
 		}
 	}
 	return nil, nil
