@@ -18,6 +18,9 @@ go run .
 # Run once (all enabled scrapers, no cron)
 go run . --once
 
+# Seed the persistent store with current offers without sending notifications
+go run . --seed-notifications
+
 # Custom schedule (every day at 9am — applies to all providers if not overridden)
 go run . --schedule "0 0 9 * * *"
 
@@ -114,6 +117,9 @@ Without `TWITCH_ITAD_KEY`, all drops are included since platform info isn't avai
 - **Minecraft capes** combines Minecraft Wiki, Mojang announcements, and active
   Twitch Drops campaigns. Only capes explicitly identified as free and usable
   in Java Edition are retained. Acquisition methods are consolidated by cape.
+- Set `ENABLE_REDDIT_DISCOVERY=true` to include community-reported Minecraft
+  promotions and VALORANT codes. Reddit items are labeled as community reports
+  and deduplicated against other sources by cape name or code.
 
 ## Docker
 
@@ -129,6 +135,18 @@ docker compose down
 ```
 
 The notification store (`.free-games-store.json`) is persisted in a named volume and survives restarts.
+
+## Beta rollout
+
+The beta Compose file uses the fixed `ghcr.io/thanoslabs/free-games:v0.0.8-beta.1`
+image tag, enables the new reward providers, and keeps its notification store in
+a separate volume. After that image has been published, seed the beta store
+before starting the service so existing offers are not sent as new alerts:
+
+```bash
+docker compose -f docker-compose.beta.yml run --rm free-games-beta --seed-notifications
+docker compose -f docker-compose.beta.yml up -d
+```
 
 ## Scheduling
 

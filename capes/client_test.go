@@ -74,3 +74,15 @@ func TestParseTwitchRequiresActiveFreeJavaCape(t *testing.T) {
 		t.Fatalf("got %d rewards", len(got))
 	}
 }
+
+func TestParseRedditKeepsOnlyCommunityReportsWithJavaFreeCapeEvidence(t *testing.T) {
+	posts := []common.RedditPost{
+		{Title: "Free Java Cape event announced", Text: "Watch the Twitch stream to earn a cape.", URL: "https://reddit.com/r/Minecraft/1"},
+		{Title: "Paid Java cape", Text: "Purchase required.", URL: "https://reddit.com/r/Minecraft/2"},
+		{Title: "Free Bedrock cape", Text: "Redeem this cape for Bedrock.", URL: "https://reddit.com/r/Minecraft/3"},
+	}
+	got := ParseReddit(posts)
+	if len(got) != 1 || !strings.Contains(got[0].Description, "Community-reported") {
+		t.Fatalf("unexpected community rewards: %#v", got)
+	}
+}

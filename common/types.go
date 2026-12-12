@@ -16,6 +16,11 @@ type Game struct {
 	StartDate     time.Time
 	EndDate       time.Time
 	Provider      string // "epic", "steam", or "twitch"
+	Code          string
+	Instructions  string
+	SourceURL     string
+	Platform      string
+	Membership    bool
 	DedupeID      string // optional stable provider item key (codes use their normalized code)
 	DedupeForever bool   // retain this key without the normal notification-store expiry
 }

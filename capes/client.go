@@ -49,7 +49,7 @@ type twitchResponse struct {
 
 func Fetch(feedURL string) ([]common.Reward, error) {
 	if strings.TrimSpace(feedURL) == "" {
-		return FetchLive()
+		return FetchLive(false)
 	}
 	resp, err := (&http.Client{Timeout: 30 * time.Second}).Get(feedURL)
 	if err != nil {
@@ -69,7 +69,7 @@ func Fetch(feedURL string) ([]common.Reward, error) {
 // FetchLive merges the public Minecraft Wiki index, Mojang announcements and
 // active Twitch campaigns. Each source is optional at runtime; only data that
 // explicitly says it is Java-compatible and free is retained.
-func FetchLive() ([]common.Reward, error) {
+func FetchLive(includeCommunity bool) ([]common.Reward, error) {
 	client := &http.Client{Timeout: 20 * time.Second}
 	var discovered []common.Reward
 	var success int
@@ -88,10 +88,33 @@ func FetchLive() ([]common.Reward, error) {
 			discovered = append(discovered, ParseTwitch(data, time.Now())...)
 		}
 	}
+	if includeCommunity {
+		posts, err := common.SearchReddit("Minecraft", "cape java free OR promotion")
+		if err == nil {
+			discovered = append(discovered, ParseReddit(posts)...)
+		}
+	}
 	if success == 0 {
 		return nil, fmt.Errorf("all Minecraft cape sources are unavailable")
 	}
 	return Normalize(discovered, time.Now()), nil
+}
+
+func ParseReddit(posts []common.RedditPost) []common.Reward {
+	out := make([]common.Reward, 0)
+	for _, post := range posts {
+		plain := strings.ToLower(post.Title + " " + post.Text)
+		if !strings.Contains(plain, "cape") || !strings.Contains(plain, "java") || !isFree(plain) || !isObtainable(plain) {
+			continue
+		}
+		name := strings.TrimSpace(post.Title)
+		if !strings.Contains(strings.ToLower(name), "cape") {
+			name = "Community-reported Minecraft cape"
+		}
+		description := "Community-reported on Reddit. " + post.Title + " " + post.Text
+		out = append(out, common.Reward{Title: name, Description: description, ClaimURL: post.URL, SourceURL: post.URL, ImageURL: post.Thumbnail, Type: common.RewardCape, Provider: "minecraft-capes", Editions: []string{"java"}})
+	}
+	return out
 }
 
 func get(client *http.Client, source string) ([]byte, error) {
@@ -178,7 +201,7 @@ func ParseTwitch(data twitchResponse, now time.Time) []common.Reward {
 }
 
 func isFree(text string) bool {
-	if strings.Contains(text, "paid") || strings.Contains(text, "purchase required") || strings.Contains(text, "pre-order") || strings.Contains(text, "preorder") {
+	if strings.Contains(text, "paid") || strings.Contains(text, "purchase") || strings.Contains(text, "sold separately") || strings.Contains(text, "pre-order") || strings.Contains(text, "preorder") {
 		return false
 	}
 	return strings.Contains(text, "free") || strings.Contains(text, "watch") || strings.Contains(text, "log in") || strings.Contains(text, "log into") || strings.Contains(text, "redeem")

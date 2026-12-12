@@ -1,6 +1,7 @@
 package valorant
 
 import (
+	"github.com/gravityctl/free-games/common"
 	"strings"
 	"testing"
 	"time"
@@ -42,5 +43,15 @@ func TestNormalizeUsesCodeAsStableIdentityAndDoesNotTrackExpiry(t *testing.T) {
 	got := Normalize(offers, time.Now(), true)
 	if len(got) != 1 || got[0].Code != "AABB-CCDD" || got[0].EndDate.IsZero() == false {
 		t.Fatalf("unexpected normalized rewards: %#v", got)
+	}
+}
+
+func TestCommunityOffersAreLabeledAndDeduplicatedByPrimaryCode(t *testing.T) {
+	posts := []common.RedditPost{{Title: "Free VALORANT code: AABB-CCDD", URL: "https://reddit.com/r/VALORANT/1"}}
+	community := communityOffers(posts)
+	primary := Offer{Code: "AABB-CCDD", Title: "Player Card — AABB-CCDD", SourceURL: "https://beebom.com/article", Free: true, Verified: true}
+	got := Normalize(append([]Offer{primary}, community...), time.Now(), true)
+	if len(got) != 1 {
+		t.Fatalf("got %d duplicate codes", len(got))
 	}
 }
