@@ -60,6 +60,36 @@ func TestPermanentDedupeIDSurvivesRetention(t *testing.T) {
 	}
 }
 
+func TestPermanentDedupePersistsAcrossStoreReloadAndProviderChanges(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "store.json")
+	s, err := NewNotificationStore(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	code := common.Game{Title: "Reward — AABB-CCDD", Provider: "valorant-codes", DedupeID: "AABB-CCDD", DedupeForever: true}
+	if err := s.Record([]common.Game{code}); err != nil {
+		t.Fatal(err)
+	}
+	entry := s.entries[gameKey(code)]
+	entry.SentAt = time.Now().Add(-2 * 365 * 24 * time.Hour)
+	s.entries[gameKey(code)] = entry
+	if err := s.save(); err != nil {
+		t.Fatal(err)
+	}
+	reloaded, err := NewNotificationStore(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	otherSource := code
+	otherSource.Provider = "reddit-valorant"
+	if fresh, _ := reloaded.FilterNew([]common.Game{otherSource}); len(fresh) != 0 {
+		t.Fatalf("got %d duplicate notifications after reload", len(fresh))
+	}
+	if _, ok := reloaded.entries[gameKey(code)]; !ok {
+		t.Fatal("permanent code entry was pruned or lost on reload")
+	}
+}
+
 // TestFilterNewAllowsNewOfferWindow covers giveaways that come back around: a game
 // suppressed forever after its first appearance means missing every later one.
 func TestFilterNewAllowsNewOfferWindow(t *testing.T) {

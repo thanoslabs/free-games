@@ -201,7 +201,7 @@ func ParseTwitch(data twitchResponse, now time.Time) []common.Reward {
 }
 
 func isFree(text string) bool {
-	if strings.Contains(text, "paid") || strings.Contains(text, "purchase required") || strings.Contains(text, "pre-order") || strings.Contains(text, "preorder") {
+	if strings.Contains(text, "paid") || strings.Contains(text, "purchase") || strings.Contains(text, "sold separately") || strings.Contains(text, "pre-order") || strings.Contains(text, "preorder") {
 		return false
 	}
 	return strings.Contains(text, "free") || strings.Contains(text, "watch") || strings.Contains(text, "log in") || strings.Contains(text, "log into") || strings.Contains(text, "redeem")

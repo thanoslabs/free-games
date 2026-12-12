@@ -68,7 +68,7 @@ func key(provider, title string) string {
 
 func gameKey(g common.Game) string {
 	if g.DedupeID != "" {
-		return strings.ToLower(strings.TrimSpace(g.Provider)) + "|" + strings.ToLower(strings.TrimSpace(g.DedupeID))
+		return "item|" + strings.ToLower(strings.TrimSpace(g.DedupeID))
 	}
 	return key(g.Provider, g.Title)
 }

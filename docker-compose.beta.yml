@@ -1,0 +1,28 @@
+services:
+  free-games-beta:
+    image: ghcr.io/thanoslabs/free-games:0.0.8-beta.1
+    pull_policy: always
+    container_name: free-games-beta
+    ports:
+      - "8081:8080"
+    environment:
+      - DISCORD_WEBHOOK_URL=${DISCORD_WEBHOOK_URL:?DISCORD_WEBHOOK_URL is required}
+      - ENABLE_STEAM=${ENABLE_STEAM:-false}
+      - ENABLE_TWITCH_DROPS=${ENABLE_TWITCH_DROPS:-false}
+      - ENABLE_PRIME_GAMING=${ENABLE_PRIME_GAMING:-true}
+      - PRIME_GAMING_PLATFORMS=${PRIME_GAMING_PLATFORMS:-epic}
+      - PRIME_GAMING_SCHEDULE=${PRIME_GAMING_SCHEDULE:-0 */6 * * *}
+      - ENABLE_MINECRAFT_CAPES=${ENABLE_MINECRAFT_CAPES:-true}
+      - MINECRAFT_CAPES_SCHEDULE=${MINECRAFT_CAPES_SCHEDULE:-0 */6 * * *}
+      - ENABLE_VALORANT_CODES=${ENABLE_VALORANT_CODES:-true}
+      - VALORANT_CODE_INCLUDE_UNVERIFIED=${VALORANT_CODE_INCLUDE_UNVERIFIED:-false}
+      - VALORANT_CODE_SCHEDULE=${VALORANT_CODE_SCHEDULE:-0 */2 * * *}
+      - ENABLE_REDDIT_DISCOVERY=${ENABLE_REDDIT_DISCOVERY:-false}
+      - NOTIFICATION_STORE_PATH=/data/.free-games-store.json
+    volumes:
+      - free-games-beta-store:/data
+    restart: unless-stopped
+
+volumes:
+  free-games-beta-store:
+    driver: local
