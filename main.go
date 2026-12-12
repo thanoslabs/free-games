@@ -395,7 +395,7 @@ func fetchRewards(provider string) ([]common.Reward, error) {
 		return nil, fmt.Errorf("unknown reward provider")
 	}
 	u := os.Getenv(key)
-	if u == "" {
+	if u == "" && provider != "prime-gaming" {
 		return nil, fmt.Errorf("%s required", key)
 	}
 	switch provider {
