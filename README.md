@@ -25,6 +25,10 @@ go run . --schedule "0 0 9 * * *"
 go run . --steam
 ```
 
+Reward providers are enabled with `ENABLE_PRIME_GAMING`, `ENABLE_VALORANT_CODES`,
+and `ENABLE_MINECRAFT_CAPES`. They discover their default public sources without
+credentials; the matching `*_FEED_URL` setting is an optional override.
+
 ## Environment Variables
 
 | Variable | Default | Description |
@@ -98,6 +102,18 @@ Example: `TWITCH_DROPS_PLATFORMS=steam,gog,epic`
 ### Cross-Platform Lookups
 
 Without `TWITCH_ITAD_KEY`, all drops are included since platform info isn't available from the Twitch API alone. To enable filtering, get a free API key from [isthereanydeal.com](https://isthereanydeal.com) and set `TWITCH_ITAD_KEY`.
+
+## Reward discovery
+
+- **Prime Gaming** reads the public LootScraper Amazon Games RSS feed. Epic is
+  the default notification platform; set `PRIME_GAMING_PLATFORMS=all` to receive
+  offers for every listed platform. This feed is community maintained.
+- **VALORANT codes** reads the active code sections from Beebom and Dexerto.
+  Codes are deduplicated permanently by code; redemption and expiry are not
+  checked.
+- **Minecraft capes** combines Minecraft Wiki, Mojang announcements, and active
+  Twitch Drops campaigns. Only capes explicitly identified as free and usable
+  in Java Edition are retained. Acquisition methods are consolidated by cape.
 
 ## Docker
 
