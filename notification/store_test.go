@@ -90,6 +90,27 @@ func TestPermanentDedupePersistsAcrossStoreReloadAndProviderChanges(t *testing.T
 	}
 }
 
+func TestGameTitleDedupeIsSharedAcrossProviders(t *testing.T) {
+	s := newStore(t)
+	epic := common.Game{Title: "Shared Game", Provider: "epic"}
+	if err := s.Record([]common.Game{epic}); err != nil {
+		t.Fatal(err)
+	}
+	steam := common.Game{Title: "  Shared   Game ", Provider: "steam"}
+	if fresh, _ := s.FilterNew([]common.Game{steam}); len(fresh) != 0 {
+		t.Fatalf("got %d duplicate notifications across providers", len(fresh))
+	}
+}
+
+func TestLegacyProviderTitleKeyStillSuppressesPreviouslySentGame(t *testing.T) {
+	s := newStore(t)
+	game := common.Game{Title: "Previously Sent", Provider: "steam"}
+	s.entries[key(game.Provider, game.Title)] = sentEntry{SentAt: time.Now()}
+	if fresh, _ := s.FilterNew([]common.Game{game}); len(fresh) != 0 {
+		t.Fatalf("got %d duplicate notifications from a legacy store entry", len(fresh))
+	}
+}
+
 // TestFilterNewAllowsNewOfferWindow covers giveaways that come back around: a game
 // suppressed forever after its first appearance means missing every later one.
 func TestFilterNewAllowsNewOfferWindow(t *testing.T) {
@@ -139,7 +160,7 @@ func TestFilterNewDatelessOffersUseCooldown(t *testing.T) {
 	}
 
 	// Backdate the entry past the cooldown.
-	s.entries[key("steam", "Some Steam Game")] = sentEntry{SentAt: time.Now().Add(-31 * 24 * time.Hour)}
+	s.entries[gameKey(game)] = sentEntry{SentAt: time.Now().Add(-31 * 24 * time.Hour)}
 	if fresh, _ := s.FilterNew([]common.Game{game}); len(fresh) != 1 {
 		t.Fatalf("got %d games, want 1 after the cooldown", len(fresh))
 	}

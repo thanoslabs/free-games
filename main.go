@@ -466,7 +466,7 @@ func rewardGames(rewards []common.Reward) []common.Game {
 		if r.SourceURL != "" {
 			desc += "\nSource: " + r.SourceURL
 		}
-		g := common.Game{Title: r.Title, Description: desc, URL: r.ClaimURL, ImageURL: r.ImageURL, Provider: r.Provider, StartDate: r.StartDate, EndDate: r.EndDate, DedupeID: r.ID, Code: r.Code, Instructions: r.Requirements, SourceURL: r.SourceURL, Platform: r.Platform, Membership: r.RequiresMembership}
+		g := common.Game{Title: r.Title, Description: desc, URL: r.ClaimURL, ImageURL: r.ImageURL, Provider: r.Provider, StartDate: r.StartDate, EndDate: r.EndDate, Code: r.Code, Instructions: r.Requirements, SourceURL: r.SourceURL, Platform: r.Platform, Membership: r.RequiresMembership}
 		if r.Code != "" {
 			g.DedupeID = r.Code
 			g.DedupeForever = true
