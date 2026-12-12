@@ -42,6 +42,75 @@ func TestFilterNewSuppressesWithinSameOffer(t *testing.T) {
 	}
 }
 
+func TestPermanentDedupeIDSurvivesRetention(t *testing.T) {
+	s := newStore(t)
+	code := common.Game{Title: "Reward — AABB-CCDD", Provider: "valorant-codes", DedupeID: "AABB-CCDD", DedupeForever: true}
+	if err := s.Record([]common.Game{code}); err != nil {
+		t.Fatal(err)
+	}
+	entry := s.entries[gameKey(code)]
+	entry.SentAt = time.Now().Add(-2 * 365 * 24 * time.Hour)
+	s.entries[gameKey(code)] = entry
+	s.prune(time.Now())
+	if _, ok := s.entries[gameKey(code)]; !ok {
+		t.Fatal("permanent code entry was pruned")
+	}
+	if fresh, _ := s.FilterNew([]common.Game{code}); len(fresh) != 0 {
+		t.Fatalf("got %d notifications for a previously sent code", len(fresh))
+	}
+}
+
+func TestPermanentDedupePersistsAcrossStoreReloadAndProviderChanges(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "store.json")
+	s, err := NewNotificationStore(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	code := common.Game{Title: "Reward — AABB-CCDD", Provider: "valorant-codes", DedupeID: "AABB-CCDD", DedupeForever: true}
+	if err := s.Record([]common.Game{code}); err != nil {
+		t.Fatal(err)
+	}
+	entry := s.entries[gameKey(code)]
+	entry.SentAt = time.Now().Add(-2 * 365 * 24 * time.Hour)
+	s.entries[gameKey(code)] = entry
+	if err := s.save(); err != nil {
+		t.Fatal(err)
+	}
+	reloaded, err := NewNotificationStore(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	otherSource := code
+	otherSource.Provider = "reddit-valorant"
+	if fresh, _ := reloaded.FilterNew([]common.Game{otherSource}); len(fresh) != 0 {
+		t.Fatalf("got %d duplicate notifications after reload", len(fresh))
+	}
+	if _, ok := reloaded.entries[gameKey(code)]; !ok {
+		t.Fatal("permanent code entry was pruned or lost on reload")
+	}
+}
+
+func TestGameTitleDedupeIsSharedAcrossProviders(t *testing.T) {
+	s := newStore(t)
+	epic := common.Game{Title: "Shared Game", Provider: "epic"}
+	if err := s.Record([]common.Game{epic}); err != nil {
+		t.Fatal(err)
+	}
+	steam := common.Game{Title: "  Shared   Game ", Provider: "steam"}
+	if fresh, _ := s.FilterNew([]common.Game{steam}); len(fresh) != 0 {
+		t.Fatalf("got %d duplicate notifications across providers", len(fresh))
+	}
+}
+
+func TestLegacyProviderTitleKeyStillSuppressesPreviouslySentGame(t *testing.T) {
+	s := newStore(t)
+	game := common.Game{Title: "Previously Sent", Provider: "steam"}
+	s.entries[key(game.Provider, game.Title)] = sentEntry{SentAt: time.Now()}
+	if fresh, _ := s.FilterNew([]common.Game{game}); len(fresh) != 0 {
+		t.Fatalf("got %d duplicate notifications from a legacy store entry", len(fresh))
+	}
+}
+
 // TestFilterNewAllowsNewOfferWindow covers giveaways that come back around: a game
 // suppressed forever after its first appearance means missing every later one.
 func TestFilterNewAllowsNewOfferWindow(t *testing.T) {
@@ -91,7 +160,7 @@ func TestFilterNewDatelessOffersUseCooldown(t *testing.T) {
 	}
 
 	// Backdate the entry past the cooldown.
-	s.entries[key("steam", "Some Steam Game")] = sentEntry{SentAt: time.Now().Add(-31 * 24 * time.Hour)}
+	s.entries[gameKey(game)] = sentEntry{SentAt: time.Now().Add(-31 * 24 * time.Hour)}
 	if fresh, _ := s.FilterNew([]common.Game{game}); len(fresh) != 1 {
 		t.Fatalf("got %d games, want 1 after the cooldown", len(fresh))
 	}
