@@ -26,6 +26,7 @@ const (
 type Reward struct {
 	ID                 string     `json:"id"`
 	Title              string     `json:"title"`
+	Code               string     `json:"code,omitempty"`
 	Description        string     `json:"description,omitempty"`
 	ImageURL           string     `json:"imageUrl,omitempty"`
 	ClaimURL           string     `json:"claimUrl,omitempty"`

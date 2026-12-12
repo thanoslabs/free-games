@@ -16,6 +16,8 @@ type Game struct {
 	StartDate     time.Time
 	EndDate       time.Time
 	Provider      string // "epic", "steam", or "twitch"
+	DedupeID      string // optional stable provider item key (codes use their normalized code)
+	DedupeForever bool   // retain this key without the normal notification-store expiry
 }
 
 // DeepLinkURL returns an app-specific URL to open the game in the provider's desktop app.

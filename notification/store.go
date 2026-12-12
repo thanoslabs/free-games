@@ -33,6 +33,7 @@ type sentEntry struct {
 	SentAt    time.Time `json:"sentAt"`
 	StartDate string    `json:"startDate"`
 	EndDate   string    `json:"endDate"`
+	Permanent bool      `json:"permanent,omitempty"`
 }
 
 // NewNotificationStore loads or creates a store at the given path.
@@ -63,6 +64,13 @@ func (s *NotificationStore) SetRenotifyAfter(d time.Duration) {
 // Lowercased and whitespace-trimmed for consistency.
 func key(provider, title string) string {
 	return strings.ToLower(strings.TrimSpace(provider)) + "|" + strings.ToLower(strings.TrimSpace(title))
+}
+
+func gameKey(g common.Game) string {
+	if g.DedupeID != "" {
+		return strings.ToLower(strings.TrimSpace(g.Provider)) + "|" + strings.ToLower(strings.TrimSpace(g.DedupeID))
+	}
+	return key(g.Provider, g.Title)
 }
 
 // HasSent returns true if this game was already notified.
@@ -97,9 +105,12 @@ func (s *NotificationStore) FilterNew(games []common.Game) ([]common.Game, error
 // been replaced — giveaways do come back around, and suppressing a title forever
 // after its first appearance means missing every later one.
 func (s *NotificationStore) isNew(g common.Game, now time.Time) bool {
-	prev, ok := s.entries[key(g.Provider, g.Title)]
+	prev, ok := s.entries[gameKey(g)]
 	if !ok {
 		return true
+	}
+	if prev.Permanent {
+		return false
 	}
 
 	prevStart := parseTime(prev.StartDate)
@@ -131,10 +142,11 @@ func (s *NotificationStore) Record(games []common.Game) error {
 
 	now := time.Now()
 	for _, g := range games {
-		s.entries[key(g.Provider, g.Title)] = sentEntry{
+		s.entries[gameKey(g)] = sentEntry{
 			SentAt:    now,
 			StartDate: formatTime(g.StartDate),
 			EndDate:   formatTime(g.EndDate),
+			Permanent: g.DedupeForever,
 		}
 	}
 	s.prune(now)
@@ -144,7 +156,7 @@ func (s *NotificationStore) Record(games []common.Game) error {
 // prune drops entries whose last notification is older than retention.
 func (s *NotificationStore) prune(now time.Time) {
 	for k, e := range s.entries {
-		if !e.SentAt.IsZero() && now.Sub(e.SentAt) > retention {
+		if !e.Permanent && !e.SentAt.IsZero() && now.Sub(e.SentAt) > retention {
 			delete(s.entries, k)
 		}
 	}

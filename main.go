@@ -395,7 +395,7 @@ func fetchRewards(provider string) ([]common.Reward, error) {
 		return nil, fmt.Errorf("unknown reward provider")
 	}
 	u := os.Getenv(key)
-	if u == "" && provider != "prime-gaming" {
+	if u == "" && provider != "prime-gaming" && provider != "valorant-codes" {
 		return nil, fmt.Errorf("%s required", key)
 	}
 	switch provider {
@@ -404,6 +404,9 @@ func fetchRewards(provider string) ([]common.Reward, error) {
 	case "minecraft-capes":
 		return capes.Fetch(u)
 	default:
+		if u == "" {
+			return valorant.FetchLive()
+		}
 		return valorant.Fetch(u, envOrBool("VALORANT_CODE_INCLUDE_UNVERIFIED", false))
 	}
 }
@@ -424,7 +427,12 @@ func rewardGames(rewards []common.Reward) []common.Game {
 		if r.SourceURL != "" {
 			desc += "\nSource: " + r.SourceURL
 		}
-		out = append(out, common.Game{Title: r.Title, Description: desc, URL: r.ClaimURL, ImageURL: r.ImageURL, Provider: r.Provider, StartDate: r.StartDate, EndDate: r.EndDate})
+		g := common.Game{Title: r.Title, Description: desc, URL: r.ClaimURL, ImageURL: r.ImageURL, Provider: r.Provider, StartDate: r.StartDate, EndDate: r.EndDate, DedupeID: r.ID}
+		if r.Code != "" {
+			g.DedupeID = r.Code
+			g.DedupeForever = true
+		}
+		out = append(out, g)
 	}
 	return out
 }

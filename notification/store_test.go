@@ -42,6 +42,24 @@ func TestFilterNewSuppressesWithinSameOffer(t *testing.T) {
 	}
 }
 
+func TestPermanentDedupeIDSurvivesRetention(t *testing.T) {
+	s := newStore(t)
+	code := common.Game{Title: "Reward — AABB-CCDD", Provider: "valorant-codes", DedupeID: "AABB-CCDD", DedupeForever: true}
+	if err := s.Record([]common.Game{code}); err != nil {
+		t.Fatal(err)
+	}
+	entry := s.entries[gameKey(code)]
+	entry.SentAt = time.Now().Add(-2 * 365 * 24 * time.Hour)
+	s.entries[gameKey(code)] = entry
+	s.prune(time.Now())
+	if _, ok := s.entries[gameKey(code)]; !ok {
+		t.Fatal("permanent code entry was pruned")
+	}
+	if fresh, _ := s.FilterNew([]common.Game{code}); len(fresh) != 0 {
+		t.Fatalf("got %d notifications for a previously sent code", len(fresh))
+	}
+}
+
 // TestFilterNewAllowsNewOfferWindow covers giveaways that come back around: a game
 // suppressed forever after its first appearance means missing every later one.
 func TestFilterNewAllowsNewOfferWindow(t *testing.T) {
