@@ -3,6 +3,7 @@ package main
 import (
 	"encoding/json"
 	"flag"
+	"fmt"
 	"log"
 	"net/http"
 	"os"
@@ -10,16 +11,15 @@ import (
 	"strings"
 	"time"
 
+	"github.com/gravityctl/free-games/capes"
 	"github.com/gravityctl/free-games/common"
- "github.com/gravityctl/free-games/prime"
- "github.com/gravityctl/free-games/capes"
- "github.com/gravityctl/free-games/valorant"
- "fmt"
 	"github.com/gravityctl/free-games/discord"
 	"github.com/gravityctl/free-games/epic"
 	"github.com/gravityctl/free-games/notification"
+	"github.com/gravityctl/free-games/prime"
 	"github.com/gravityctl/free-games/steam"
 	"github.com/gravityctl/free-games/twitch"
+	"github.com/gravityctl/free-games/valorant"
 	"github.com/joho/godotenv"
 	"github.com/robfig/cron/v3"
 )
@@ -203,17 +203,27 @@ func main() {
 		}
 	}
 
-	mux.HandleFunc("/rewards", func(w http.ResponseWriter,r *http.Request) {
- all:=make([]common.Reward,0)
- for _,p:=range rewardProviders(){
- if filter:=r.URL.Query().Get("provider");filter!=""&&filter!=p.name{continue}
- rewards,err:=fetchRewards(p.name);if err!=nil{http.Error(w,"reward source unavailable",http.StatusBadGateway);return};all=append(all,rewards...)
- };writeJSON(w,all)
- })
+	mux.HandleFunc("/rewards", func(w http.ResponseWriter, r *http.Request) {
+		all := make([]common.Reward, 0)
+		for _, p := range rewardProviders() {
+			if filter := r.URL.Query().Get("provider"); filter != "" && filter != p.name {
+				continue
+			}
+			rewards, err := fetchRewards(p.name)
+			if err != nil {
+				http.Error(w, "reward source unavailable", http.StatusBadGateway)
+				return
+			}
+			all = append(all, rewards...)
+		}
+		writeJSON(w, all)
+	})
 
- if *runOnce {
+	if *runOnce {
 		log.Println("Running all scrapers once (no cron)...")
- for _,p:=range rewardProviders(){runner(p.name)()}
+		for _, p := range rewardProviders() {
+			runner(p.name)()
+		}
 		runner("epic")()
 		if *enableSteam {
 			runner("steam")()
@@ -225,7 +235,11 @@ func main() {
 	}
 
 	c := cron.New()
- for _,p:=range rewardProviders(){if _,err:=c.AddFunc(envOr(p.schedule,"0 */6 * * *"),runner(p.name));err!=nil{log.Fatalf("Invalid %s: %v",p.schedule,err)}}
+	for _, p := range rewardProviders() {
+		if _, err := c.AddFunc(envOr(p.schedule, "0 */6 * * *"), runner(p.name)); err != nil {
+			log.Fatalf("Invalid %s: %v", p.schedule, err)
+		}
+	}
 
 	epicSchedule := envOr("EPIC_SCHEDULE", "0 0 * * 4")
 	if *cronSchedule != "" && envOr("EPIC_SCHEDULE", "") == "" {
@@ -275,8 +289,15 @@ type providerConfig struct {
 
 func fetchProviderGames(provider string, cfg providerConfig) ([]common.Game, error) {
 	switch provider {
- case "prime-gaming","minecraft-capes","valorant-codes":
- rewards,err:=fetchRewards(provider);if err!=nil{return nil,err};if provider=="prime-gaming"{rewards=prime.FilterPlatforms(rewards,envOr("PRIME_GAMING_PLATFORMS","epic"))};return rewardGames(rewards),nil
+	case "prime-gaming", "minecraft-capes", "valorant-codes":
+		rewards, err := fetchRewards(provider)
+		if err != nil {
+			return nil, err
+		}
+		if provider == "prime-gaming" {
+			rewards = prime.FilterPlatforms(rewards, envOr("PRIME_GAMING_PLATFORMS", "epic"))
+		}
+		return rewardGames(rewards), nil
 	case "epic":
 		return epic.NewClient(cfg.country, cfg.locale, cfg.includeUpcoming).FetchFreeGames()
 	case "steam":
@@ -348,28 +369,62 @@ func parseWebhooks(raw string) []string {
 	return out
 }
 
-type rewardProvider struct{name,enabled,schedule string}
+type rewardProvider struct{ name, enabled, schedule string }
+
 func rewardProviders() []rewardProvider {
- all:=[]rewardProvider{{"prime-gaming","ENABLE_PRIME_GAMING","PRIME_GAMING_SCHEDULE"},{"minecraft-capes","ENABLE_MINECRAFT_CAPES","MINECRAFT_CAPES_SCHEDULE"},{"valorant-codes","ENABLE_VALORANT_CODES","VALORANT_CODE_SCHEDULE"}}
- out:=make([]rewardProvider,0)
- for _,p:=range all{if envOrBool(p.enabled,false){out=append(out,p)}}
- return out
+	all := []rewardProvider{{"prime-gaming", "ENABLE_PRIME_GAMING", "PRIME_GAMING_SCHEDULE"}, {"minecraft-capes", "ENABLE_MINECRAFT_CAPES", "MINECRAFT_CAPES_SCHEDULE"}, {"valorant-codes", "ENABLE_VALORANT_CODES", "VALORANT_CODE_SCHEDULE"}}
+	out := make([]rewardProvider, 0)
+	for _, p := range all {
+		if envOrBool(p.enabled, false) {
+			out = append(out, p)
+		}
+	}
+	return out
 }
-func fetchRewards(provider string)([]common.Reward,error){
- var key string
- switch provider{case "prime-gaming":key="PRIME_GAMING_FEED_URL";case "minecraft-capes":key="MINECRAFT_CAPES_FEED_URL";case "valorant-codes":key="VALORANT_CODES_FEED_URL";default:return nil,fmt.Errorf("unknown reward provider")}
- u:=os.Getenv(key);if u==""{return nil,fmt.Errorf("%s required",key)}
- switch provider{case "prime-gaming":return prime.Fetch(u);case "minecraft-capes":return capes.Fetch(u);default:return valorant.Fetch(u,envOrBool("VALORANT_CODE_INCLUDE_UNVERIFIED",false))}
+
+func fetchRewards(provider string) ([]common.Reward, error) {
+	var key string
+	switch provider {
+	case "prime-gaming":
+		key = "PRIME_GAMING_FEED_URL"
+	case "minecraft-capes":
+		key = "MINECRAFT_CAPES_FEED_URL"
+	case "valorant-codes":
+		key = "VALORANT_CODES_FEED_URL"
+	default:
+		return nil, fmt.Errorf("unknown reward provider")
+	}
+	u := os.Getenv(key)
+	if u == "" {
+		return nil, fmt.Errorf("%s required", key)
+	}
+	switch provider {
+	case "prime-gaming":
+		return prime.Fetch(u)
+	case "minecraft-capes":
+		return capes.Fetch(u)
+	default:
+		return valorant.Fetch(u, envOrBool("VALORANT_CODE_INCLUDE_UNVERIFIED", false))
+	}
 }
-func rewardGames(rewards []common.Reward) []common.Game{
- out:=make([]common.Game,0,len(rewards))
- for _,r:=range rewards{
- desc:=r.Description
- if r.RequiresMembership{desc+="\nPrime membership required."}
- if r.Requirements!=""{desc+="\n"+r.Requirements}
- if len(r.Editions)>0{desc+="\nEditions: "+strings.Join(r.Editions,", ")}
- if r.SourceURL!=""{desc+="\nSource: "+r.SourceURL}
- out=append(out,common.Game{Title:r.Title,Description:desc,URL:r.ClaimURL,ImageURL:r.ImageURL,Provider:r.Provider,StartDate:r.StartDate,EndDate:r.EndDate})
- }
- return out
+
+func rewardGames(rewards []common.Reward) []common.Game {
+	out := make([]common.Game, 0, len(rewards))
+	for _, r := range rewards {
+		desc := r.Description
+		if r.RequiresMembership {
+			desc += "\nPrime membership required."
+		}
+		if r.Requirements != "" {
+			desc += "\n" + r.Requirements
+		}
+		if len(r.Editions) > 0 {
+			desc += "\nEditions: " + strings.Join(r.Editions, ", ")
+		}
+		if r.SourceURL != "" {
+			desc += "\nSource: " + r.SourceURL
+		}
+		out = append(out, common.Game{Title: r.Title, Description: desc, URL: r.ClaimURL, ImageURL: r.ImageURL, Provider: r.Provider, StartDate: r.StartDate, EndDate: r.EndDate})
+	}
+	return out
 }
