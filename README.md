@@ -114,6 +114,9 @@ Without `TWITCH_ITAD_KEY`, all drops are included since platform info isn't avai
 - **Minecraft capes** combines Minecraft Wiki, Mojang announcements, and active
   Twitch Drops campaigns. Only capes explicitly identified as free and usable
   in Java Edition are retained. Acquisition methods are consolidated by cape.
+- Set `ENABLE_REDDIT_DISCOVERY=true` to include community-reported Minecraft
+  promotions and VALORANT codes. Reddit items are labeled as community reports
+  and deduplicated against other sources by cape name or code.
 
 ## Docker
 

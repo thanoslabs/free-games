@@ -44,7 +44,7 @@ var (
 
 // FetchLive discovers public codes listed as active by Beebom or Dexerto.
 // Each site is independent: one available source is enough to return results.
-func FetchLive() ([]common.Reward, error) {
+func FetchLive(includeCommunity bool) ([]common.Reward, error) {
 	client := &http.Client{Timeout: 20 * time.Second}
 	var offers []Offer
 	var errs []string
@@ -69,10 +69,27 @@ func FetchLive() ([]common.Reward, error) {
 			errs = append(errs, source+": "+err.Error())
 		}
 	}
+	if includeCommunity {
+		posts, err := common.SearchReddit("VALORANT", "code OR codes")
+		if err == nil {
+			offers = append(offers, communityOffers(posts)...)
+		}
+	}
 	if len(offers) == 0 && len(errs) == 2 {
 		return nil, fmt.Errorf("VALORANT sources unavailable: %s", strings.Join(errs, "; "))
 	}
 	return Normalize(offers, time.Now(), true), nil
+}
+
+func communityOffers(posts []common.RedditPost) []Offer {
+	out := make([]Offer, 0)
+	for _, post := range posts {
+		text := post.Title + " " + post.Text
+		for _, code := range codePattern.FindAllString(text, -1) {
+			out = append(out, Offer{Code: strings.ToUpper(code), Title: post.Title, RewardType: "Community-reported VALORANT reward", SourceURL: post.URL, ImageURL: post.Thumbnail, Free: true, Verified: false})
+		}
+	}
+	return out
 }
 
 // ParseArticle reads only the article's active-code section. It deliberately

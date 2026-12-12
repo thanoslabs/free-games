@@ -402,10 +402,13 @@ func fetchRewards(provider string) ([]common.Reward, error) {
 	case "prime-gaming":
 		return prime.Fetch(u)
 	case "minecraft-capes":
+		if u == "" {
+			return capes.FetchLive(envOrBool("ENABLE_REDDIT_DISCOVERY", false))
+		}
 		return capes.Fetch(u)
 	default:
 		if u == "" {
-			return valorant.FetchLive()
+			return valorant.FetchLive(envOrBool("ENABLE_REDDIT_DISCOVERY", false))
 		}
 		return valorant.Fetch(u, envOrBool("VALORANT_CODE_INCLUDE_UNVERIFIED", false))
 	}
