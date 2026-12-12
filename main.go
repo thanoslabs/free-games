@@ -244,7 +244,7 @@ func main() {
 		return
 	}
 
-	c := cron.New()
+	c := newCron()
 	for _, p := range rewardProviders() {
 		if _, err := c.AddFunc(envOr(p.schedule, "0 */6 * * *"), runner(p.name)); err != nil {
 			log.Fatalf("Invalid %s: %v", p.schedule, err)
@@ -283,6 +283,13 @@ func main() {
 
 	c.Start()
 	<-make(chan struct{})
+}
+
+// newCron accepts standard 5-field schedules and 6-field schedules with a
+// seconds column. Five-field schedules retain the usual zero-second default.
+func newCron() *cron.Cron {
+	parser := cron.NewParser(cron.SecondOptional | cron.Minute | cron.Hour | cron.Dom | cron.Month | cron.Dow | cron.Descriptor)
+	return cron.New(cron.WithParser(parser))
 }
 
 func seedNotifications(store *notification.NotificationStore, cfg providerConfig) error {

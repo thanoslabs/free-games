@@ -158,4 +158,6 @@ STEAM_SCHEDULE=0 0 9 * * *        # Daily at 9am
 TWITCH_DROPS_SCHEDULE=0 0 12 * * * # Daily at noon
 ```
 
-Cron format: `second minute hour day-of-month month day-of-week`. Use `0` for seconds if unsure.
+Schedules accept both standard five-field cron (`minute hour day-of-month month day-of-week`)
+and six-field cron (`second minute hour day-of-month month day-of-week`). Five-field
+schedules run at second `0`; six-field schedules honor the seconds field.
