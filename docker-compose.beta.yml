@@ -1,6 +1,6 @@
 services:
   free-games-beta:
-    image: ghcr.io/thanoslabs/free-games:0.0.8-beta.1
+    image: ghcr.io/thanoslabs/free-games:v0.0.8-beta.1
     pull_policy: always
     container_name: free-games-beta
     ports:
