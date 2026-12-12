@@ -32,6 +32,8 @@ type Client struct {
 	client           *http.Client
 	// When true, only include Minecraft drops (cape drops)
 	minecraftOnly bool
+	games map[string]bool
+	excludedGames map[string]bool
 }
 
 // NewClient creates a Twitch drops client.
@@ -104,6 +106,7 @@ func (c *Client) FetchDrops() ([]common.Game, error) {
 	now := time.Now()
 
 	for _, drop := range drops {
+		if !c.matchesGame(drop) { continue }
 		start, err := time.Parse(time.RFC3339, drop.StartAt)
 		if err != nil {
 			continue
@@ -116,12 +119,9 @@ func (c *Client) FetchDrops() ([]common.Game, error) {
 		if now.After(end) {
 			continue
 		}
-		if start.Before(now.AddDate(0, 0, -7)) && start.After(now) == false {
-			continue
-		}
 
 		// Skip drops that are not yet active (all rewards disabled)
-		if !c.isDropActive(drop) {
+		if !start.After(now) && !c.isDropActive(drop) {
 			continue
 		}
 
@@ -131,7 +131,7 @@ func (c *Client) FetchDrops() ([]common.Game, error) {
 		}
 
 		games = append(games, common.Game{
-			Title:       drop.GameDisplayName,
+			Title:       drop.GameDisplayName + " — " + rewardNames(drop),
 			Description: dropDescription(drop),
 			ImageURL:    drop.GameBoxArtURL,
 			URL:         dropURL(drop),
@@ -167,6 +167,7 @@ func (c *Client) FetchDropsWithPlatformFilter() ([]common.Game, error) {
 	now := time.Now()
 
 	for _, drop := range drops {
+		if !c.matchesGame(drop) { continue }
 		start, err := time.Parse(time.RFC3339, drop.StartAt)
 		if err != nil {
 			continue
@@ -179,12 +180,9 @@ func (c *Client) FetchDropsWithPlatformFilter() ([]common.Game, error) {
 		if now.After(end) {
 			continue
 		}
-		if start.Before(now.AddDate(0, 0, -7)) && start.After(now) == false {
-			continue
-		}
 
 		// Skip drops that are not yet active (all rewards disabled)
-		if !c.isDropActive(drop) {
+		if !start.After(now) && !c.isDropActive(drop) {
 			continue
 		}
 
@@ -194,7 +192,7 @@ func (c *Client) FetchDropsWithPlatformFilter() ([]common.Game, error) {
 		}
 
 		games = append(games, common.Game{
-			Title:       drop.GameDisplayName,
+			Title:       drop.GameDisplayName + " — " + rewardNames(drop),
 			Description: dropDescription(drop),
 			ImageURL:    drop.GameBoxArtURL,
 			URL:         dropURL(drop),
@@ -208,6 +206,27 @@ func (c *Client) FetchDropsWithPlatformFilter() ([]common.Game, error) {
 	return games, nil
 }
 
+// WithGameFilters configures case-insensitive exact game names or IDs.
+func (c *Client) WithGameFilters(allow, deny string) *Client {
+ c.games = parseGames(allow)
+ c.excludedGames = parseGames(deny)
+ return c
+}
+
+func parseGames(raw string) map[string]bool {
+ out := make(map[string]bool)
+ for _, name := range strings.Split(raw, ",") {
+  if name = strings.ToLower(strings.TrimSpace(name)); name != "" { out[name] = true }
+ }
+ return out
+}
+
+func (c *Client) matchesGame(drop Drop) bool {
+ name := strings.ToLower(strings.TrimSpace(drop.GameDisplayName))
+ id := strings.ToLower(drop.GameID)
+ return !c.excludedGames[name] && !c.excludedGames[id] && (len(c.games)==0 || c.games[name] || c.games[id])
+}
+
 func (c *Client) isDropActive(drop Drop) bool {
 	for _, r := range drop.Rewards {
 		if r.Allow != nil && r.Allow.IsEnabled {
@@ -218,7 +237,11 @@ func (c *Client) isDropActive(drop Drop) bool {
 }
 
 func (c *Client) isMinecraftDrop(drop Drop) bool {
-	return strings.Contains(strings.ToLower(drop.GameDisplayName), "minecraft")
+	if !strings.Contains(strings.ToLower(drop.GameDisplayName), "minecraft") { return false }
+ for _, reward := range drop.Rewards {
+  if strings.Contains(strings.ToLower(reward.Name+" "+reward.Description), "cape") { return true }
+ }
+ return false
 }
 
 func (c *Client) matchesPlatform(gameName string) bool {
@@ -286,6 +309,12 @@ func (c *Client) getGameShops(gameName string) ([]string, error) {
 		shops = append(shops, shop.ID)
 	}
 	return shops, nil
+}
+
+func rewardNames(drop Drop) string {
+ var names []string
+ for _, reward := range drop.Rewards { if reward.Name != "" { names = append(names, reward.Name) } }
+ return strings.Join(names, ", ")
 }
 
 func dropDescription(drop Drop) string {
